@@ -155,40 +155,71 @@ def connect():
     win.protocol("WM_DELETE_WINDOW", close)
     threading.Thread(target=run, daemon=True).start(); draw(); win.focus_set()
 
+BG, CARD, INK, MUTE, BLUE, EMBER = "#0f1a30", "#1b2946", "#eef3ff", "#9fb0d0", "#3b62f0", "#d9580f"
+F = "Segoe UI"
+
 def refresh():
-    door.config(text="Porta ABERTA: a password permanente entra sem aceitação" if cfg["unattended"]
-                else "Porta FECHADA: cada ligação precisa da tua aceitação",
-                bg="#c2470a" if cfg["unattended"] else "#2447d5")
-    toggle.config(text="Desativar" if cfg["unattended"] else "Ativar",
-                  state="disabled" if active else "normal")
-    cut.config(state="normal" if active else "disabled")
+    on = cfg["unattended"]; color = EMBER if on else BLUE
+    for w in (side, *side.winfo_children()):
+        if w is not toggle and w is not perm: w.config(bg=color)
+    door.delete("all")
+    door.create_rectangle(30, 10, 130, 170, outline=INK, width=4)
+    if on:
+        door.create_polygon(34, 14, 92, 34, 92, 188, 34, 166, fill=INK, outline="")
+        door.create_oval(76, 105, 84, 113, fill=color, outline="")
+    else:
+        door.create_rectangle(34, 14, 126, 166, fill=INK, outline="")
+        door.create_oval(106, 88, 116, 98, fill=color, outline="")
+    state.config(text="Porta aberta" if on else "Porta fechada")
+    hint.config(text="A password permanente entra sem aceitação" if on else "Só entra quem tu aceitares")
+    toggle.config(text="Fechar a porta" if on else "Abrir a porta", state="disabled" if active else "normal")
+    if active: cut.pack(fill="x", pady=6)
+    else: cut.pack_forget()
 
 def toggle_unattended():
     if active: return
     if cfg["unattended"]: cfg.update(unattended=False, key="")
-    elif len(perm.get()) < 12: return messagebox.showerror("RemoteForge", "Mínimo 12 caracteres.")
-    else: cfg.update(unattended=True, key=net.derive(perm.get(), cfg["id"]).hex())
+    elif len(perm.get()) < 12: return messagebox.showerror("RemoteForge", "Escreve uma password com 12 ou mais caracteres.")
+    else:
+        cfg.update(unattended=True, key=net.derive(perm.get(), cfg["id"]).hex())
+        messagebox.showinfo("RemoteForge", "Reinicia a app para a password começar a funcionar.")
     perm.delete(0, "end"); save(); refresh()
-    messagebox.showinfo("RemoteForge", "Guardado. Aplica-se depois de reiniciares a app.")
 
-root = tk.Tk(); root.title("RemoteForge"); root.resizable(False, False)
-door = tk.Label(root, fg="white", pady=8, padx=12); door.pack(fill="x")
-box = tk.Frame(root, padx=20, pady=10); box.pack()
-def label(t): tk.Label(box, text=t).pack(anchor="w", pady=(8, 0))
-def entry(**kw):
-    e = tk.Entry(box, width=40, **kw); e.pack(); return e
-label(f"O teu ID: {cfg['id']}    Código de sessão: {code}")
-label("Servidor (IP:porta, reinicia após mudar)"); srv = entry(); srv.insert(0, cfg["server"])
-tk.Button(box, text="Guardar servidor", command=lambda: (cfg.update(server=srv.get().strip()), save())).pack()
-label("ID remoto"); rid = entry()
-label("Password ou código"); rpw = entry(show="*")
+def text(parent, t, size=11, color=INK, bold=False, **kw):
+    w = tk.Label(parent, text=t, bg=parent["bg"], fg=color, font=(F, size, "bold" if bold else "normal"), **kw)
+    w.pack(anchor="w"); return w
+def field(parent, **kw):
+    e = tk.Entry(parent, font=(F, 14), bg=CARD, fg=INK, insertbackground=INK, relief="flat", **kw)
+    e.pack(fill="x", ipady=7, pady=(2, 10)); return e
+def button(parent, t, cmd, bg=BLUE):
+    return tk.Button(parent, text=t, command=cmd, font=(F, 11, "bold"), bg=bg, fg=INK,
+                     activebackground=INK, activeforeground=BG, relief="flat", cursor="hand2", pady=6)
+
+root = tk.Tk(); root.title("RemoteForge"); root.configure(bg=BG); root.resizable(False, False)
+side = tk.Frame(root, padx=26, pady=20, width=320); side.pack(side="left", fill="y")
+state = text(side, "", 22, bold=True)
+hint = text(side, "", 10, wraplength=270, justify="left")
+door = tk.Canvas(side, width=160, height=195, highlightthickness=0); door.pack(pady=8)
+text(side, "O teu ID", 10)
+text(side, f"{cfg['id'][:3]} {cfg['id'][3:6]} {cfg['id'][6:]}", 28, bold=True)
+text(side, f"Código de sessão: {code}", 12)
+text(side, "Password permanente", 10)
+perm = field(side, show="•", width=24)
+toggle = button(side, "", toggle_unattended, BG); toggle.pack(fill="x")
+
+main = tk.Frame(root, bg=BG, padx=34, pady=24); main.pack(side="left", fill="both")
+text(main, "Ligar a outro PC", 22, bold=True)
+text(main, "ID remoto", color=MUTE); rid = field(main, width=28)
+text(main, "Código ou password", color=MUTE); rpw = field(main, show="•")
 mode = tk.IntVar(value=0)
-tk.Radiobutton(box, text="Código de sessão (pede aceitação)", variable=mode, value=0).pack(anchor="w")
-tk.Radiobutton(box, text="Password permanente (não assistido)", variable=mode, value=1).pack(anchor="w")
-tk.Button(box, text="Ligar", command=connect).pack(fill="x")
-label("Acesso não assistido: password permanente"); perm = entry(show="*")
-toggle = tk.Button(box, command=toggle_unattended); toggle.pack()
-cut = tk.Button(box, text="Desligar quem me controla", command=lambda: active and active.close()); cut.pack(pady=8)
+for value, t in ((0, "Código de sessão (o outro aceita)"), (1, "Password permanente")):
+    tk.Radiobutton(main, text=t, variable=mode, value=value, bg=BG, fg=INK, selectcolor=CARD,
+                   activebackground=BG, activeforeground=INK, font=(F, 10)).pack(anchor="w")
+button(main, "Ligar", connect).pack(fill="x", pady=12)
+cut = button(main, "Desligar quem me controla", lambda: active and active.close(), EMBER)
+text(main, "Servidor (IP:porta)", color=MUTE); srv = field(main); srv.insert(0, cfg["server"])
+button(main, "Guardar servidor", lambda: (cfg.update(server=srv.get().strip()), save(),
+       messagebox.showinfo("RemoteForge", "Guardado. Reinicia a app.")), CARD).pack(anchor="e")
 refresh()
 threading.Thread(target=host_loop, daemon=True).start()
 root.mainloop()
