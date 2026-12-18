@@ -1,7 +1,7 @@
-RemoteForge 0.1
-1. Instala o Python (python.org).
-2. Corre instalar.bat. Cria dist\RemoteForge.exe
-3. No servidor (ou num PC da rede, para testar): py server.py  (porta TCP 5800)
-4. Nos dois PCs: abre a app, escreve IP:5800 do servidor, guarda e reinicia.
-5. No PC que controla: ID + código de sessão do outro PC, Ligar, e o outro aceita.
-Licença: escolhe uma antes de publicar (ex.: MIT).
+RemoteForge 0.2
+1. Instala o Python (python.org, marca "Add python.exe to PATH").
+2. Corre instalar.bat. Cria dist\RemoteForge.exe (copia para os dois PCs).
+3. Abre a app nos dois PCs (mesma rede). O servidor e encontrado sozinho:
+   o primeiro PC a abrir passa a ser o servidor. Permite a firewall quando o Windows perguntar.
+4. No PC que controla: escreve o ID do outro (9 digitos), deixa o campo de codigo vazio e clica em Ligar.
+5. No outro PC: clica em Aceitar.

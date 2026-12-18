@@ -6,6 +6,19 @@ from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 def derive(password, pid):
     return hashlib.scrypt(password.encode(), salt=pid.encode(), n=2**14, r=8, p=1)
 
+def discover(timeout=1.5):
+    """Procura o servidor na rede local. Devolve 'IP:porta' ou None."""
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    u.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1); u.settimeout(timeout)
+    try:
+        u.sendto(b"RFORGE?", ("255.255.255.255", 5801))
+        data, addr = u.recvfrom(64)
+        if data.startswith(b"RFORGE!"): return f"{addr[0]}:{int(data[7:])}"
+    except (OSError, ValueError):
+        pass
+    finally:
+        u.close()
+
 def dial(server, role, pid):
     host, _, port = server.partition(":")
     s = socket.create_connection((host, int(port or 5800)), timeout=10)

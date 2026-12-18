@@ -4,7 +4,8 @@ from tkinter import messagebox
 import mss
 from PIL import Image, ImageTk
 from pynput import keyboard, mouse
-import net
+import asyncio
+import net, server
 
 if sys.platform == "win32":
     import ctypes; ctypes.windll.shcore.SetProcessDpiAwareness(2)
@@ -14,13 +15,27 @@ def load():
     try: c = json.loads(CFG.read_text())
     except Exception: c = {}
     c.setdefault("id", str(random.SystemRandom().randrange(10**8, 10**9)))
-    c.setdefault("server", "127.0.0.1:5800")
+    c.setdefault("server", "auto")
     if c.get("unattended") is not True or not c.get("key"):
         c["unattended"], c["key"] = False, ""      # OFF por defeito
     return c
 def save(): CFG.write_text(json.dumps(cfg))
 
 cfg = load(); save()
+
+relay_on = False
+def resolve_server():
+    """Servidor manual, ou automatico: procura na rede; se nao houver, este PC passa a ser o servidor."""
+    global relay_on
+    s = cfg["server"].strip()
+    if s not in ("", "auto", "127.0.0.1:5800"): return s
+    found = net.discover()
+    if found: return found
+    if not relay_on:
+        relay_on = True
+        threading.Thread(target=lambda: asyncio.run(server.main()), daemon=True).start()
+    return "127.0.0.1:5800"
+SERVER = resolve_server()
 code = secrets.token_hex(4)
 MAX = 24 * 3600
 KEYS = {"Return":"enter","BackSpace":"backspace","Tab":"tab","Escape":"esc","space":"space",
@@ -84,34 +99,37 @@ def session(ch):
         ch.close()
 
 def host_loop():
-    global active
+    global active, SERVER
     fails = 0
     while True:
         try:
-            s = net.dial(cfg["server"], "H", cfg["id"])
-            keys = [net.derive(code, cfg["id"])]
-            if cfg["unattended"]: keys.append(bytes.fromhex(cfg["key"]))
+            s = net.dial(SERVER, "H", cfg["id"])
+            keys = [net.derive(code, cfg["id"]),
+                    bytes.fromhex(cfg["key"]) if cfg["unattended"] else secrets.token_bytes(32),
+                    net.derive(cfg["id"], cfg["id"])]      # 2 = so com o ID (o dono aceita)
             ch = net.Channel(s, keys, True)
             try: ch.recv()                          # falha se a password estiver errada
             except Exception:
                 fails += 1; ch.close(); time.sleep(min(2 ** fails, 300)); continue
             fails = 0
             permanent = ch.index == 1 and cfg["unattended"]
-            if permanent or (ch.index == 0 and ask_accept()):
+            if permanent or (ch.index in (0, 2) and ask_accept()):
                 ch.send(b"OK"); active = ch
                 root.after(0, refresh); session(ch)
                 active = None; root.after(0, refresh)
             else: ch.close()
         except Exception:
-            time.sleep(3)
+            time.sleep(3); SERVER = resolve_server()
 
 def connect():
     pid, pw, kind = rid.get().replace(" ", ""), rpw.get(), mode.get()
-    if len(pid) != 9 or not pw: return messagebox.showerror("RemoteForge", "Indica o ID (9 dígitos) e a password.")
+    if len(pid) != 9 or not pid.isdigit(): return messagebox.showerror("RemoteForge", "Indica o ID (9 dígitos).")
+    if kind == 1 and not pw: return messagebox.showerror("RemoteForge", "Indica a password permanente.")
+    if kind == 0 and not pw: kind, pw = 2, pid          # so ID, como no AnyDesk
     win = tk.Toplevel(root); win.title(f"RemoteForge - {pid}"); win.geometry("960x560")
     view = tk.Label(win, bg="black", text="A ligar...", fg="white"); view.pack(fill="both", expand=True)
     st = {"frame": None, "ch": None, "size": (1, 1), "closed": False, "error": None}
-    server = cfg["server"]
+    server = SERVER
     def run():
         try:
             ch = net.Channel(net.dial(server, "C", pid), (kind, net.derive(pw, pid)), False)
@@ -210,14 +228,14 @@ toggle = button(side, "", toggle_unattended, BG); toggle.pack(fill="x")
 main = tk.Frame(root, bg=BG, padx=34, pady=24); main.pack(side="left", fill="both")
 text(main, "Ligar a outro PC", 22, bold=True)
 text(main, "ID remoto", color=MUTE); rid = field(main, width=28)
-text(main, "Código ou password", color=MUTE); rpw = field(main, show="•")
+text(main, "Código ou password (deixa vazio para ligar só com o ID)", color=MUTE); rpw = field(main, show="•")
 mode = tk.IntVar(value=0)
-for value, t in ((0, "Código de sessão (o outro aceita)"), (1, "Password permanente")):
+for value, t in ((0, "Só ID ou código de sessão (o outro aceita)"), (1, "Password permanente")):
     tk.Radiobutton(main, text=t, variable=mode, value=value, bg=BG, fg=INK, selectcolor=CARD,
                    activebackground=BG, activeforeground=INK, font=(F, 10)).pack(anchor="w")
 button(main, "Ligar", connect).pack(fill="x", pady=12)
 cut = button(main, "Desligar quem me controla", lambda: active and active.close(), EMBER)
-text(main, "Servidor (IP:porta)", color=MUTE); srv = field(main); srv.insert(0, cfg["server"])
+text(main, "Servidor (auto = encontra sozinho)", color=MUTE); srv = field(main); srv.insert(0, cfg["server"])
 button(main, "Guardar servidor", lambda: (cfg.update(server=srv.get().strip()), save(),
        messagebox.showinfo("RemoteForge", "Guardado. Reinicia a app.")), CARD).pack(anchor="e")
 refresh()
