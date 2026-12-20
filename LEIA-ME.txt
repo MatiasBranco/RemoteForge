@@ -1,7 +1,5 @@
-RemoteForge 0.2
-1. Instala o Python (python.org, marca "Add python.exe to PATH").
-2. Corre instalar.bat. Cria dist\RemoteForge.exe (copia para os dois PCs).
-3. Abre a app nos dois PCs (mesma rede). O servidor e encontrado sozinho:
-   o primeiro PC a abrir passa a ser o servidor. Permite a firewall quando o Windows perguntar.
-4. No PC que controla: escreve o ID do outro (9 digitos), deixa o campo de codigo vazio e clica em Ligar.
-5. No outro PC: clica em Aceitar.
+Servidor RemoteForge para o Render (plano gratis).
+Ficheiros: server_ws.py, requirements.txt, render.yaml  -> poe os 3 na RAIZ de um repositorio do GitHub.
+No Render: New + > Blueprint > escolhe o repositorio > Apply.  (ou New + > Web Service, Build: pip install -r requirements.txt, Start: python server_ws.py, Instance Type: Free)
+Depois de "Live", copia o endereco (https://xxxx.onrender.com). Nas apps, em "Servidor" escreve: wss://xxxx.onrender.com
+Teste no browser: https://xxxx.onrender.com/health  -> deve mostrar "ok".
