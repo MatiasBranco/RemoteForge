@@ -1,5 +1,0 @@
-mss
-Pillow
-pynput
-spake2
-cryptography
